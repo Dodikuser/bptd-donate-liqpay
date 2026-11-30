@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Донат на ЗСУ</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header></header>
+<main>
+  <h1>Підтримай ЗСУ 💙💛</h1>
+  <p class="lead">Збір коштів на потреби Збройних Сил України. <span class="badge">тестовий режим LiqPay</span></p>
+
+  <div class="goal">
+    <b>Зібрано:</b> {{ '%.2f'|format(total) }} ₴ з {{ goal }} ₴
+    <div class="bar"><div style="width: {{ [100, total / goal * 100]|min }}%"></div></div>
+  </div>
+
+  <form method="post" action="{{ url_for('create') }}">
+    <div class="amounts">
+      <button type="button" data-sum="50">50 ₴</button>
+      <button type="button" data-sum="100" class="active">100 ₴</button>
+      <button type="button" data-sum="200">200 ₴</button>
+      <button type="button" data-sum="500">500 ₴</button>
+    </div>
+    <label for="sum">Сума, ₴</label>
+    <input id="sum" name="amount" type="number" min="1" max="100000" step="1" value="100" required>
+    <label for="donor">Ваше ім'я (необов'язково)</label>
+    <input id="donor" name="donor" type="text" maxlength="60" placeholder="Анонімно">
+    <button class="pay" type="submit">Задонатити через LiqPay</button>
+  </form>
+
+  <p class="note">Дані картки вводяться лише на захищеній сторінці LiqPay. Наш сервер отримує від LiqPay
+    підписане повідомлення про результат оплати і перевіряє його підпис перед зарахуванням донату.<br>
+    Також можна підтримати напряму: <a href="https://savelife.in.ua/donate/" target="_blank" rel="noopener">«Повернись живим»</a> ·
+    <a href="https://u24.gov.ua/" target="_blank" rel="noopener">UNITED24</a></p>
+</main>
+<footer>Практична робота з дисципліни БПтаД</footer>
+<script>
+  const sum = document.getElementById("sum");
+  const btns = document.querySelectorAll(".amounts button");
+  btns.forEach(b => b.onclick = () => {
+    btns.forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    sum.value = b.dataset.sum;
+  });
+  sum.oninput = () => btns.forEach(x => x.classList.toggle("active", x.dataset.sum === sum.value));
+</script>
+</body>
+</html>

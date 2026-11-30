@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head><meta charset="utf-8"><title>Перехід до оплати…</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
+<body>
+<header></header>
+<main>
+  <h1>Перехід до оплати…</h1>
+  <p class="lead">Зараз відкриється захищена сторінка LiqPay.</p>
+  <!-- data — base64(JSON параметрів платежу), signature — base64(sha1(private_key + data + private_key)) -->
+  <form id="lp" method="POST" action="{{ action_url }}" accept-charset="utf-8">
+    <input type="hidden" name="data" value="{{ data }}">
+    <input type="hidden" name="signature" value="{{ signature }}">
+    <button class="pay" type="submit">Перейти до оплати</button>
+  </form>
+</main>
+<script>document.getElementById("lp").submit();</script>
+</body>
+</html>

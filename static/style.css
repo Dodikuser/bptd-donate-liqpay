@@ -1,0 +1,28 @@
+:root { --blue:#0057b7; --yellow:#ffd700; }
+* { box-sizing:border-box; }
+body { margin:0; font-family:"Segoe UI",Arial,sans-serif; background:#f4f6fa; color:#1b1f24; }
+header { background:linear-gradient(180deg,var(--blue) 50%,var(--yellow) 50%); height:14px; }
+main { max-width:640px; margin:40px auto; background:#fff; border-radius:14px; padding:32px;
+       box-shadow:0 4px 24px rgba(0,0,0,.08); }
+h1 { margin:0 0 8px; font-size:28px; }
+p.lead { color:#555; margin:0 0 24px; }
+.goal { background:#eef3fb; border-radius:10px; padding:16px; margin-bottom:24px; }
+.bar { height:12px; background:#d6e0ef; border-radius:6px; overflow:hidden; margin-top:8px; }
+.bar > div { height:100%; background:var(--blue); }
+.amounts { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
+.amounts button { flex:1; min-width:90px; padding:12px; border:2px solid var(--blue); background:#fff;
+       color:var(--blue); border-radius:8px; font-size:16px; cursor:pointer; }
+.amounts button.active { background:var(--blue); color:#fff; }
+label { display:block; font-size:14px; color:#555; margin-bottom:4px; }
+input { width:100%; padding:12px; font-size:16px; border:1px solid #ccd; border-radius:8px; margin-bottom:16px; }
+button.pay { width:100%; border:0; cursor:pointer; background:var(--yellow); color:#1b1f24; font-weight:700;
+       font-size:18px; padding:16px; border-radius:10px; }
+button.pay:hover { filter:brightness(.95); }
+.note { margin-top:20px; font-size:14px; color:#555; }
+.note a { color:var(--blue); }
+.badge { display:inline-block; background:#fff3c4; color:#7a5b00; border-radius:6px; padding:2px 8px; font-size:13px; }
+.status { font-size:22px; font-weight:700; margin:16px 0; }
+.ok { color:#1d7f3a; } .fail { color:#b3261e; } .wait { color:#7a5b00; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+td, th { border:1px solid #dde; padding:4px 6px; text-align:left; }
+footer { text-align:center; color:#888; font-size:13px; margin-bottom:30px; }

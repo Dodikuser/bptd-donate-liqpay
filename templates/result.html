@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Результат оплати</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
+<body>
+<header></header>
+<main>
+  <h1>Результат оплати</h1>
+  <p>Замовлення <code>{{ order.order_id }}</code>, сума {{ '%.2f'|format(order.amount) }} ₴</p>
+
+  <div id="st" class="status">
+  {% if order.status == 'paid' %}
+    <span class="ok">✔ Дякуємо! Донат отримано.</span>
+  {% elif order.status == 'failed' %}
+    <span class="fail">✖ Оплату відхилено.</span>
+  {% else %}
+    <span class="wait">⏳ Очікуємо підтвердження від LiqPay…</span>
+  {% endif %}
+  </div>
+
+  <p class="note">Успіх показується лише після того, як сервер отримав від LiqPay callback і перевірив його підпис.
+     Сам факт повернення на цю сторінку нічого не означає — адресу може відкрити будь-хто.</p>
+
+  {% if order.status not in ('paid', 'failed') %}
+  <form method="post" action="{{ url_for('recheck', order_id=order.order_id) }}">
+    <button class="pay" type="submit">Перевірити статус у LiqPay</button>
+  </form>
+  {% endif %}
+  <p class="note"><a href="{{ url_for('index') }}">← На головну</a></p>
+</main>
+{% if order.status not in ('paid', 'failed') %}
+<script>
+  // Опитуємо НАШ сервер (не LiqPay), чи прийшов підтверджений callback.
+  const t = setInterval(async () => {
+    const r = await fetch("{{ url_for('api_status', order_id=order.order_id) }}").then(r => r.json());
+    if (r.status === "paid" || r.status === "failed") { clearInterval(t); location.reload(); }
+  }, 2000);
+</script>
+{% endif %}
+</body>
+</html>
