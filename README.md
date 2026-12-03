@@ -5,7 +5,7 @@
 Flask-сервер, який:
 
 1. показує сторінку донату і створює замовлення в SQLite;
-2. ініціює платіж у **LiqPay sandbox**: формує `data` = base64(JSON) і `signature` = base64(sha1(private_key + data + private_key));
+2. ініціює платіж у **LiqPay sandbox**: формує `data` = base64(JSON) і `signature` = base64(sha3-256(private_key + data + private_key)), версія API 7;
 3. приймає **callback** від LiqPay (`POST /callback`), **перевіряє підпис** приватним ключем, а також `public_key`, `order_id` і суму;
 4. показує «Дякуємо!» тільки тоді, коли замовлення отримало статус `paid` після перевіреного callback.
 
@@ -32,5 +32,6 @@ python app.py
 | `liqpay.py` | підпис запитів, перевірка підпису callback, запит статусу |
 | `templates/` | сторінки донату, переходу до оплати, результату та журналу |
 | `test_callback.py` | перевірка захисту від підробленого callback |
+| `test_signature.py` | звірка підпису з прикладом із документації LiqPay |
 
 Приватний ключ зберігається лише в `.env`, а цей файл виключено з репозиторію через `.gitignore`.

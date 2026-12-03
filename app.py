@@ -1,4 +1,4 @@
-"""Сторінка донату для ЗСУ з оплатою через LiqPay (тестовий режим, sandbox).
+"""Сторінка донату для ЗСУ з оплатою через LiqPay (тестовий режим: ключі sandbox_, реальні кошти не списуються).
 
 Потік платежу:
  1. Користувач обирає суму -> POST /create.
@@ -36,7 +36,7 @@ load_env(BASE / ".env")
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "http://127.0.0.1:5000").rstrip("/")
 DB_PATH = Path(os.environ.get("DB_PATH", BASE / "donations.db"))
 MIN_AMOUNT, MAX_AMOUNT = 1, 100_000
-PAID_STATUSES = {"success", "sandbox"}          # 'sandbox' — успішний тестовий платіж
+PAID_STATUSES = {"success"}
 FAIL_STATUSES = {"failure", "error", "reversed"}
 
 liqpay = LiqPay(os.environ.get("LIQPAY_PUBLIC_KEY", ""), os.environ.get("LIQPAY_PRIVATE_KEY", ""))
@@ -116,7 +116,6 @@ def create():
         "description": "Донат на потреби ЗСУ" + (f" від {donor}" if donor else ""),
         "order_id": order_id,
         "language": "uk",
-        "sandbox": 1,                                         # тестовий режим, без реальних списань
         "result_url": f"{PUBLIC_URL}/result/{order_id}",
         "server_url": f"{PUBLIC_URL}/callback",
     })
