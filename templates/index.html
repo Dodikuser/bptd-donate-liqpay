@@ -3,17 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Донат на ЗСУ</title>
+<title>Донат на ЗСУ — місія «Перемога»</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-<header></header>
+<canvas id="stars"></canvas>
+<div class="moon"></div>
+<div class="planet"></div>
+
 <main>
-  <h1>Підтримай ЗСУ 💙💛</h1>
-  <p class="lead">Збір коштів на потреби Збройних Сил України. <span class="badge">тестовий режим LiqPay</span></p>
+  <div class="eyebrow">Місія «Перемога» · збір на ЗСУ</div>
+  <h1>Запусти донат на орбіту <span class="emoji">💙💛</span></h1>
+  <p class="lead">Кожна гривня — паливо для тих, хто тримає наше небо. <span class="badge">тестовий режим LiqPay</span></p>
 
   <div class="goal">
-    <b>Зібрано:</b> {{ '%.2f'|format(total) }} ₴ з {{ goal }} ₴
+    <div class="goal-row">
+      <b>{{ '%.0f'|format(total) }} ₴</b>
+      <span>ціль {{ goal }} ₴ · {{ '%.0f'|format([100, total / goal * 100]|min) }}%</span>
+    </div>
     <div class="bar"><div style="width: {{ [100, total / goal * 100]|min }}%"></div></div>
   </div>
 
@@ -26,17 +33,21 @@
     </div>
     <label for="sum">Сума, ₴</label>
     <input id="sum" name="amount" type="number" min="1" max="100000" step="1" value="100" required>
-    <label for="donor">Ваше ім'я (необов'язково)</label>
-    <input id="donor" name="donor" type="text" maxlength="60" placeholder="Анонімно">
-    <button class="pay" type="submit">Задонатити через LiqPay</button>
+    <label for="donor">Позивний донатора (необов'язково)</label>
+    <input id="donor" name="donor" type="text" maxlength="60" placeholder="Анонімний космонавт">
+    <button class="pay" type="submit">🚀 Задонатити через LiqPay</button>
   </form>
 
-  <p class="note">Дані картки вводяться лише на захищеній сторінці LiqPay. Наш сервер отримує від LiqPay
-    підписане повідомлення про результат оплати і перевіряє його підпис перед зарахуванням донату.<br>
-    Також можна підтримати напряму: <a href="https://savelife.in.ua/donate/" target="_blank" rel="noopener">«Повернись живим»</a> ·
+  <div class="secure">🔒 <span>Дані картки вводяться лише на захищеній сторінці LiqPay. Наш сервер зараховує донат тільки
+    після того, як отримає від LiqPay повідомлення з перевіреним підписом.</span></div>
+
+  <p class="note">Також можна підтримати напряму:
+    <a href="https://savelife.in.ua/donate/" target="_blank" rel="noopener">«Повернись живим»</a> ·
     <a href="https://u24.gov.ua/" target="_blank" rel="noopener">UNITED24</a></p>
 </main>
-<footer>Практична робота з дисципліни БПтаД</footer>
+<footer>Практична робота з дисципліни «Безпека програм та даних» · ХНУРЕ 2026</footer>
+
+<script src="{{ url_for('static', filename='space.js') }}"></script>
 <script>
   const sum = document.getElementById("sum");
   const btns = document.querySelectorAll(".amounts button");

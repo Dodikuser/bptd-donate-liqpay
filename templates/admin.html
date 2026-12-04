@@ -1,17 +1,18 @@
 <!DOCTYPE html>
 <html lang="uk">
 <head><meta charset="utf-8"><title>Журнал платежів</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-<style>main{max-width:1100px}</style></head>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
 <body>
-<header></header>
-<main>
+<canvas id="stars"></canvas>
+<main class="wide">
+  <div class="eyebrow">Центр управління місією</div>
   <h1>Журнал платежів</h1>
   <h3>Замовлення</h3>
   <table>
     <tr><th>order_id</th><th>Сума</th><th>Донатор</th><th>Статус</th><th>Статус LiqPay</th><th>payment_id</th><th>Створено</th><th>Оновлено</th></tr>
     {% for o in orders %}
-    <tr><td>{{ o.order_id }}</td><td>{{ o.amount }}</td><td>{{ o.donor or '—' }}</td><td><b>{{ o.status }}</b></td>
+    <tr><td>{{ o.order_id }}</td><td>{{ o.amount }}</td><td>{{ o.donor or '—' }}</td>
+        <td class="{{ 'ok' if o.status == 'paid' else ('fail' if o.status == 'failed' else '') }}"><b>{{ o.status }}</b></td>
         <td>{{ o.liqpay_status or '—' }}</td><td>{{ o.payment_id or '—' }}</td><td>{{ o.created_at }}</td><td>{{ o.updated_at }}</td></tr>
     {% endfor %}
   </table>
@@ -20,10 +21,11 @@
     <tr><th>#</th><th>Час</th><th>IP</th><th>Підпис</th><th>Результат</th><th>order_id</th></tr>
     {% for c in callbacks %}
     <tr><td>{{ c.id }}</td><td>{{ c.received_at }}</td><td>{{ c.remote_ip }}</td>
-        <td>{% if c.valid %}<span class="ok">дійсний</span>{% else %}<span class="fail">ВІДХИЛЕНО</span>{% endif %}</td>
+        {% if c.valid %}<td class="ok">дійсний</td>{% else %}<td class="fail">ВІДХИЛЕНО</td>{% endif %}
         <td>{{ c.reason }}</td><td>{{ c.order_id or '—' }}</td></tr>
     {% endfor %}
   </table>
 </main>
+<script src="{{ url_for('static', filename='space.js') }}"></script>
 </body>
 </html>

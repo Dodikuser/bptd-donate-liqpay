@@ -4,31 +4,36 @@
 <title>Результат оплати</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
 <body>
-<header></header>
-<main>
-  <h1>Результат оплати</h1>
-  <p>Замовлення <code>{{ order.order_id }}</code>, сума {{ '%.2f'|format(order.amount) }} ₴</p>
-
-  <div id="st" class="status">
+<canvas id="stars"></canvas>
+<div class="planet"></div>
+<main class="center">
   {% if order.status == 'paid' %}
-    <span class="ok">✔ Дякуємо! Донат отримано.</span>
+    <div class="orbit ok"><div class="ring"></div><div class="core">✔</div></div>
+    <p class="status ok">Дякуємо! Донат отримано.</p>
+    <p class="lead">Ваш внесок вийшов на орбіту 💙💛</p>
   {% elif order.status == 'failed' %}
-    <span class="fail">✖ Оплату відхилено.</span>
+    <div class="orbit fail"><div class="ring"></div><div class="core">✖</div></div>
+    <p class="status fail">Оплату відхилено</p>
+    <p class="lead">Спробуйте ще раз або оберіть іншу картку.</p>
   {% else %}
-    <span class="wait">⏳ Очікуємо підтвердження від LiqPay…</span>
+    <div class="orbit wait"><div class="ring"></div><div class="core">⏳</div></div>
+    <p class="status wait">Очікуємо сигнал від LiqPay…</p>
+    <p class="lead">Сторінка оновиться сама, щойно сервер отримає підтвердження.</p>
   {% endif %}
-  </div>
 
-  <p class="note">Успіх показується лише після того, як сервер отримав від LiqPay callback і перевірив його підпис.
-     Сам факт повернення на цю сторінку нічого не означає — адресу може відкрити будь-хто.</p>
+  <p>Замовлення <code>{{ order.order_id }}</code> · {{ '%.2f'|format(order.amount) }} ₴</p>
 
   {% if order.status not in ('paid', 'failed') %}
   <form method="post" action="{{ url_for('recheck', order_id=order.order_id) }}">
     <button class="pay" type="submit">Перевірити статус у LiqPay</button>
   </form>
   {% endif %}
-  <p class="note"><a href="{{ url_for('index') }}">← На головну</a></p>
+
+  <p class="note">Успіх показується лише після того, як сервер отримав від LiqPay callback і перевірив його підпис.
+    Саме повернення на цю сторінку нічого не означає — її адресу може відкрити будь-хто.</p>
+  <p><a class="back" href="{{ url_for('index') }}">← Повернутися до збору</a></p>
 </main>
+<script src="{{ url_for('static', filename='space.js') }}"></script>
 {% if order.status not in ('paid', 'failed') %}
 <script>
   // Опитуємо НАШ сервер (не LiqPay), чи прийшов підтверджений callback.
