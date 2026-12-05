@@ -16,9 +16,9 @@ Flask-сервер, який:
 ```powershell
 pip install -r requirements.txt
 copy .env.example .env                                # вписати sk_test_... з dashboard.stripe.com (Test mode)
-stripe login                                          # Stripe CLI
-stripe listen --forward-to localhost:5000/webhook     # виведе whsec_... -> вписати в STRIPE_WEBHOOK_SECRET
-python app.py
+stripe listen --print-secret --api-key sk_test_...    # виведе whsec_... -> вписати в STRIPE_WEBHOOK_SECRET
+python app.py                                         # вікно 1: сервер
+powershell -ExecutionPolicy Bypass -File .\listen.ps1  # вікно 2: Stripe CLI пересилає події на /webhook
 ```
 
 Відкрити `http://127.0.0.1:5000`, обрати суму (від 50 ₴) і оплатити тестовою карткою Stripe
