@@ -1,12 +1,18 @@
-"""Перевірка, що підпис рахується так само, як у документації LiqPay (приклад зі сторінки Checkout)."""
-from liqpay import LiqPay
+"""Звірка нашої реалізації підпису webhook з офіційною бібліотекою Stripe (pip install stripe)."""
+import json
+import time
 
-PRIVATE = "a4825234f4bae72a0be04eafe9e8e2bada209255"
-DATA = ("eyJwdWJsaWNfa2V5IjoiaTAwMDAwMDAwIiwidmVyc2lvbiI6NywiYWN0aW9uIjoicGF5IiwiYW1vdW50IjoiMyIsImN1cnJlbmN5Ijoi"
-        "VUFIIiwiZGVzY3JpcHRpb24iOiJ0ZXN0Iiwib3JkZXJfaWQiOiIwMDAwMDEifQ==")
-EXPECTED = "0adgJ8F2Ds5HCVkcz4AlmdLMRoIJf7IxsL3QmeFRz/s="
+import stripe
 
-lp = LiqPay("i00000000", PRIVATE)
-assert lp.sign(DATA) == EXPECTED, lp.sign(DATA)
-assert lp.verify(DATA, EXPECTED) and not lp.verify(DATA, "AAAA" + EXPECTED[4:])
-print("OK: підпис збігається з прикладом документації LiqPay:", EXPECTED)
+from stripe_client import Stripe
+
+WHSEC = "whsec_crosscheck_example"
+ours = Stripe("sk_test_example", WHSEC)
+body = json.dumps({"id": "evt_1", "object": "event", "type": "checkout.session.completed"}).encode()
+t = int(time.time())
+
+stripe.Webhook.construct_event(body.decode(), f"t={t},v1={ours.sign(body, t)}", WHSEC)  # кидає виняток, якщо підпис хибний
+print("1) офіційна бібліотека приймає наш підпис: OK")
+official = stripe.WebhookSignature._compute_signature(f"{t}.{body.decode()}", WHSEC)
+ours.verify_webhook(body, f"t={t},v1={official}")
+print("2) наш сервер приймає підпис офіційної бібліотеки: OK")

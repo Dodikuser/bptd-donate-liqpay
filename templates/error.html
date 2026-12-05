@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Помилка</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
+<body>
+<canvas id="stars"></canvas>
+<main class="center">
+  <div class="orbit fail"><div class="ring"></div><div class="core">!</div></div>
+  <p class="status fail">{{ message }}</p>
+  <p><a class="back" href="{{ url_for('index') }}">← Повернутися до збору</a></p>
+</main>
+<script src="{{ url_for('static', filename='space.js') }}"></script>
+</body>
+</html>

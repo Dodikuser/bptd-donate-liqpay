@@ -9,20 +9,20 @@
   <h1>Журнал платежів</h1>
   <h3>Замовлення</h3>
   <table>
-    <tr><th>order_id</th><th>Сума</th><th>Донатор</th><th>Статус</th><th>Статус LiqPay</th><th>payment_id</th><th>Створено</th><th>Оновлено</th></tr>
+    <tr><th>order_id</th><th>Сума</th><th>Донатор</th><th>Статус</th><th>Checkout Session</th><th>PaymentIntent</th><th>Створено</th><th>Оновлено</th></tr>
     {% for o in orders %}
     <tr><td>{{ o.order_id }}</td><td>{{ o.amount }}</td><td>{{ o.donor or '—' }}</td>
         <td class="{{ 'ok' if o.status == 'paid' else ('fail' if o.status == 'failed' else '') }}"><b>{{ o.status }}</b></td>
-        <td>{{ o.liqpay_status or '—' }}</td><td>{{ o.payment_id or '—' }}</td><td>{{ o.created_at }}</td><td>{{ o.updated_at }}</td></tr>
+        <td>{{ o.session_id or '—' }}</td><td>{{ o.payment_intent or '—' }}</td><td>{{ o.created_at }}</td><td>{{ o.updated_at }}</td></tr>
     {% endfor %}
   </table>
-  <h3>Отримані callback</h3>
+  <h3>Отримані webhook-події</h3>
   <table>
-    <tr><th>#</th><th>Час</th><th>IP</th><th>Підпис</th><th>Результат</th><th>order_id</th></tr>
-    {% for c in callbacks %}
+    <tr><th>#</th><th>Час</th><th>IP</th><th>Підпис</th><th>Подія</th><th>Результат</th><th>order_id</th></tr>
+    {% for c in webhooks %}
     <tr><td>{{ c.id }}</td><td>{{ c.received_at }}</td><td>{{ c.remote_ip }}</td>
         {% if c.valid %}<td class="ok">дійсний</td>{% else %}<td class="fail">ВІДХИЛЕНО</td>{% endif %}
-        <td>{{ c.reason }}</td><td>{{ c.order_id or '—' }}</td></tr>
+        <td>{{ c.event_type or '—' }}</td><td>{{ c.reason }}</td><td>{{ c.order_id or '—' }}</td></tr>
     {% endfor %}
   </table>
 </main>

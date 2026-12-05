@@ -1,13 +1,14 @@
-"""Сторінка донату для ЗСУ з оплатою через LiqPay (тестовий режим: ключі sandbox_, реальні кошти не списуються).
+"""Сторінка донату для ЗСУ з оплатою через Stripe (тестовий режим: ключі sk_test_, реальні кошти не списуються).
 
 Потік платежу:
  1. Користувач обирає суму -> POST /create.
- 2. Сервер створює замовлення в БД (status = 'created'), формує data + signature
-    приватним ключем і відправляє браузер на сторінку оплати LiqPay.
- 3. Після оплати LiqPay надсилає на server_url (POST /callback) data + signature.
- 4. Сервер перевіряє підпис, public_key, order_id і суму. Лише тоді замовлення стає 'paid'.
- 5. Сторінка /result показує «Дякуємо», тільки якщо в БД стоїть статус 'paid',
-    тобто тільки після перевіреного callback. Параметри в адресі result_url не враховуються.
+ 2. Сервер створює замовлення в БД (status = 'created') і через API Stripe (секретний ключ)
+    створює Checkout Session з цією сумою; браузер переходить на сторінку оплати Stripe.
+ 3. Після оплати Stripe надсилає на /webhook подію checkout.session.completed
+    із заголовком Stripe-Signature = HMAC-SHA256(webhook_secret, "t.тіло").
+ 4. Сервер перевіряє підпис і свіжість події, потім order_id, id сесії, суму й валюту.
+    Лише тоді замовлення стає 'paid'.
+ 5. Сторінка /result показує «Дякуємо», тільки якщо в БД стоїть 'paid' — параметри адреси не враховуються.
 """
 import os
 import sqlite3
@@ -17,7 +18,7 @@ from pathlib import Path
 
 from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
 
-from liqpay import LiqPay
+from stripe_client import SignatureError, Stripe
 
 BASE = Path(__file__).resolve().parent
 
@@ -35,11 +36,10 @@ load_env(BASE / ".env")
 
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "http://127.0.0.1:5000").rstrip("/")
 DB_PATH = Path(os.environ.get("DB_PATH", BASE / "donations.db"))
-MIN_AMOUNT, MAX_AMOUNT = 1, 100_000
-PAID_STATUSES = {"success"}
-FAIL_STATUSES = {"failure", "error", "reversed"}
+CURRENCY = "uah"
+MIN_AMOUNT, MAX_AMOUNT = 50, 100_000      # мінімум Stripe для гривні ≈ еквівалент 0,50 $
 
-liqpay = LiqPay(os.environ.get("LIQPAY_PUBLIC_KEY", ""), os.environ.get("LIQPAY_PRIVATE_KEY", ""))
+stripe = Stripe(os.environ.get("STRIPE_SECRET_KEY", ""), os.environ.get("STRIPE_WEBHOOK_SECRET", ""))
 app = Flask(__name__)
 
 
@@ -54,24 +54,25 @@ def init_db():
     with db() as con:
         con.executescript("""
         CREATE TABLE IF NOT EXISTS orders (
-            order_id     TEXT PRIMARY KEY,
-            amount       REAL NOT NULL,
-            currency     TEXT NOT NULL,
-            donor        TEXT,
-            status       TEXT NOT NULL,          -- created | paid | failed | processing
-            liqpay_status TEXT,
-            payment_id   TEXT,
-            created_at   TEXT NOT NULL,
-            updated_at   TEXT NOT NULL
+            order_id        TEXT PRIMARY KEY,
+            amount          REAL NOT NULL,
+            currency        TEXT NOT NULL,
+            donor           TEXT,
+            status          TEXT NOT NULL,      -- created | processing | paid | failed
+            session_id      TEXT,               -- id сесії Stripe Checkout (cs_test_...)
+            payment_intent  TEXT,               -- id платежу Stripe (pi_...)
+            created_at      TEXT NOT NULL,
+            updated_at      TEXT NOT NULL
         );
-        CREATE TABLE IF NOT EXISTS callbacks (
+        CREATE TABLE IF NOT EXISTS webhooks (
             id          INTEGER PRIMARY KEY AUTOINCREMENT,
             received_at TEXT NOT NULL,
             remote_ip   TEXT,
             valid       INTEGER NOT NULL,
+            event_id    TEXT,
+            event_type  TEXT,
             reason      TEXT,
-            order_id    TEXT,
-            payload     TEXT
+            order_id    TEXT
         );
         """)
 
@@ -80,10 +81,24 @@ def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def log_callback(valid, reason, order_id=None, payload=None):
+def log_webhook(valid, reason, event=None, order_id=None):
     with db() as con:
-        con.execute("INSERT INTO callbacks(received_at, remote_ip, valid, reason, order_id, payload) VALUES (?,?,?,?,?,?)",
-                    (now(), request.remote_addr, int(valid), reason, order_id, payload))
+        con.execute("INSERT INTO webhooks(received_at, remote_ip, valid, event_id, event_type, reason, order_id) "
+                    "VALUES (?,?,?,?,?,?,?)",
+                    (now(), request.remote_addr, int(valid), (event or {}).get("id"), (event or {}).get("type"),
+                     reason, order_id))
+
+
+def get_order(order_id):
+    with db() as con:
+        return con.execute("SELECT * FROM orders WHERE order_id=?", (order_id,)).fetchone()
+
+
+def set_status(order_id, status, payment_intent=None):
+    with db() as con:
+        # оплачене замовлення вже ніщо не змінює (захист від повторів і плутанини порядку подій)
+        con.execute("UPDATE orders SET status=?, payment_intent=COALESCE(?, payment_intent), updated_at=? "
+                    "WHERE order_id=? AND status != 'paid'", (status, payment_intent, now(), order_id))
 
 
 # ---------------- сторінки ----------------
@@ -91,7 +106,7 @@ def log_callback(valid, reason, order_id=None, payload=None):
 def index():
     with db() as con:
         total = con.execute("SELECT COALESCE(SUM(amount),0) FROM orders WHERE status='paid'").fetchone()[0]
-    return render_template("index.html", total=total, goal=10000)
+    return render_template("index.html", total=total, goal=10000, min_amount=MIN_AMOUNT)
 
 
 @app.post("/create")
@@ -101,121 +116,109 @@ def create():
     except ValueError:
         abort(400, "Некоректна сума")
     if not MIN_AMOUNT <= amount <= MAX_AMOUNT:
-        abort(400, "Сума має бути від 1 до 100 000 ₴")
+        abort(400, f"Сума має бути від {MIN_AMOUNT} до 100 000 ₴")
     donor = (request.form.get("donor") or "").strip()[:60]
 
-    order_id = "zsu-" + uuid.uuid4().hex[:16]     # унікальний, тому повторна оплата одного замовлення неможлива
+    order_id = "zsu-" + uuid.uuid4().hex[:16]     # унікальний номер замовлення
     with db() as con:
         con.execute("INSERT INTO orders VALUES (?,?,?,?,?,?,?,?,?)",
-                    (order_id, amount, "UAH", donor, "created", None, None, now(), now()))
+                    (order_id, amount, CURRENCY, donor, "created", None, None, now(), now()))
+    try:
+        session = stripe.create_checkout(
+            order_id=order_id, amount=amount, currency=CURRENCY,
+            description="Донат на потреби ЗСУ" + (f" від {donor}" if donor else ""),
+            success_url=f"{PUBLIC_URL}/result/{order_id}",
+            cancel_url=f"{PUBLIC_URL}/result/{order_id}?canceled=1",
+        )
+    except RuntimeError as e:
+        set_status(order_id, "failed")
+        app.logger.error("Stripe: %s", e)
+        return render_template("error.html", message="Не вдалося створити платіж у Stripe. Спробуйте пізніше."), 502
+    with db() as con:
+        con.execute("UPDATE orders SET session_id=?, updated_at=? WHERE order_id=?", (session["id"], now(), order_id))
+    return redirect(session["url"], code=303)     # сторінка оплати Stripe Checkout
 
-    form = liqpay.checkout_form({
-        "action": "pay",
-        "amount": amount,
-        "currency": "UAH",
-        "description": "Донат на потреби ЗСУ" + (f" від {donor}" if donor else ""),
-        "order_id": order_id,
-        "language": "uk",
-        "result_url": f"{PUBLIC_URL}/result/{order_id}",
-        "server_url": f"{PUBLIC_URL}/callback",
-    })
-    return render_template("redirect.html", **form)
 
-
-@app.post("/callback")
-def callback():
-    data = request.form.get("data", "")
-    signature = request.form.get("signature", "")
-
-    # 1. Підпис: тільки LiqPay знає наш private_key, тож підробити його неможливо.
-    if not liqpay.verify(data, signature):
-        log_callback(False, "bad signature", payload=data[:2000])
+@app.post("/webhook")
+def webhook():
+    payload = request.get_data()                  # саме сирі байти: підпис рахується від них
+    try:
+        event = stripe.verify_webhook(payload, request.headers.get("Stripe-Signature", ""))
+    except SignatureError as e:
+        log_webhook(False, str(e))
         return "invalid signature", 400
 
-    try:
-        info = liqpay.decode(data)
-    except Exception:
-        log_callback(False, "bad data")
-        return "bad data", 400
+    etype = event.get("type", "")
+    obj = event.get("data", {}).get("object", {})
+    if not etype.startswith("checkout.session."):
+        log_webhook(True, "ignored", event)
+        return "ok", 200
 
-    order_id = info.get("order_id")
-    # 2. Платіж має стосуватися саме нашого магазину.
-    if info.get("public_key") != liqpay.public_key:
-        log_callback(False, "foreign public_key", order_id, data)
-        return "wrong merchant", 400
+    order_id = (obj.get("metadata") or {}).get("order_id") or obj.get("client_reference_id")
+    order = get_order(order_id) if order_id else None
+    if order is None:
+        log_webhook(False, "unknown order", event, order_id)
+        return "unknown order", 404
+    if obj.get("id") != order["session_id"]:
+        log_webhook(False, "session mismatch", event, order_id)
+        return "session mismatch", 400
+    if obj.get("amount_total") != int(round(order["amount"] * 100)) or obj.get("currency") != order["currency"]:
+        log_webhook(False, "amount mismatch", event, order_id)
+        return "amount mismatch", 400
 
-    with db() as con:
-        order = con.execute("SELECT * FROM orders WHERE order_id=?", (order_id,)).fetchone()
-        # 3. Замовлення має існувати, а сума й валюта — збігатися з тими, що ми створювали.
-        if order is None:
-            log_callback(False, "unknown order", order_id, data)
-            return "unknown order", 404
-        if abs(float(info.get("amount", -1)) - order["amount"]) > 0.001 or info.get("currency") != order["currency"]:
-            log_callback(False, "amount mismatch", order_id, data)
-            return "amount mismatch", 400
-
-        st = info.get("status")
-        if st in PAID_STATUSES:
-            new = "paid"
-        elif st in FAIL_STATUSES:
-            new = "failed"
-        else:
-            new = "processing"                   # wait_secure, 3ds_verify, processing ...
-        # 4. Ідемпотентність: оплачене замовлення вже не змінюємо повторним callback.
-        if order["status"] != "paid":
-            con.execute("UPDATE orders SET status=?, liqpay_status=?, payment_id=?, updated_at=? WHERE order_id=?",
-                        (new, st, str(info.get("payment_id", "")), now(), order_id))
-    log_callback(True, f"ok: {st}", order_id, data)
+    if etype in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
+        new = "paid" if obj.get("payment_status") == "paid" else "processing"
+    elif etype in ("checkout.session.async_payment_failed", "checkout.session.expired"):
+        new = "failed"
+    else:
+        log_webhook(True, "ignored", event, order_id)
+        return "ok", 200
+    set_status(order_id, new, obj.get("payment_intent"))
+    log_webhook(True, f"ok: {etype.split('.')[-1]} -> {new}", event, order_id)
     return "ok", 200
 
 
-@app.route("/result/<order_id>", methods=["GET", "POST"])
+@app.get("/result/<order_id>")
 def result(order_id):
-    with db() as con:
-        order = con.execute("SELECT * FROM orders WHERE order_id=?", (order_id,)).fetchone()
+    order = get_order(order_id)
     if order is None:
         abort(404)
-    return render_template("result.html", order=order)
+    return render_template("result.html", order=order, canceled=request.args.get("canceled") == "1")
 
 
 @app.get("/api/status/<order_id>")
 def api_status(order_id):
-    with db() as con:
-        order = con.execute("SELECT status, amount FROM orders WHERE order_id=?", (order_id,)).fetchone()
+    order = get_order(order_id)
     if order is None:
         abort(404)
-    return jsonify(dict(order))
+    return jsonify({"status": order["status"], "amount": order["amount"]})
 
 
 @app.post("/api/recheck/<order_id>")
 def recheck(order_id):
-    """Резерв, якщо callback не дійшов: сервер сам питає LiqPay про статус (запит підписаний private_key)."""
-    with db() as con:
-        order = con.execute("SELECT * FROM orders WHERE order_id=?", (order_id,)).fetchone()
-    if order is None:
+    """Резерв, якщо webhook не дійшов: сервер сам питає Stripe про стан сесії (запит із секретним ключем)."""
+    order = get_order(order_id)
+    if order is None or not order["session_id"]:
         abort(404)
     try:
-        info = liqpay.status(order_id)
-    except Exception as e:
+        s = stripe.get_session(order["session_id"])
+    except RuntimeError as e:
         return jsonify({"error": str(e)}), 502
-    st = info.get("status")
-    if st in PAID_STATUSES and abs(float(info.get("amount", -1)) - order["amount"]) < 0.001:
-        with db() as con:
-            con.execute("UPDATE orders SET status='paid', liqpay_status=?, payment_id=?, updated_at=? WHERE order_id=?",
-                        (st, str(info.get("payment_id", "")), now(), order_id))
+    if (s.get("payment_status") == "paid" and s.get("amount_total") == int(round(order["amount"] * 100))
+            and s.get("currency") == order["currency"]):
+        set_status(order_id, "paid", s.get("payment_intent"))
     return redirect(url_for("result", order_id=order_id))
 
 
 @app.get("/admin")
 def admin():
-    """Журнал для демонстрації: замовлення та всі отримані callback (і відхилені теж)."""
-    # Тільки локально: запити через тунель ngrok мають заголовок X-Forwarded-For.
+    """Журнал для демонстрації: замовлення та всі отримані webhook (і відхилені теж). Тільки локально."""
     if request.remote_addr not in ("127.0.0.1", "::1") or request.headers.get("X-Forwarded-For"):
         abort(403)
     with db() as con:
         orders = con.execute("SELECT * FROM orders ORDER BY created_at DESC LIMIT 50").fetchall()
-        cbs = con.execute("SELECT * FROM callbacks ORDER BY id DESC LIMIT 50").fetchall()
-    return render_template("admin.html", orders=orders, callbacks=cbs)
+        hooks = con.execute("SELECT * FROM webhooks ORDER BY id DESC LIMIT 50").fetchall()
+    return render_template("admin.html", orders=orders, webhooks=hooks)
 
 
 init_db()

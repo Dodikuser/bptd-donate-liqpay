@@ -15,28 +15,32 @@
     <div class="orbit fail"><div class="ring"></div><div class="core">✖</div></div>
     <p class="status fail">Оплату відхилено</p>
     <p class="lead">Спробуйте ще раз або оберіть іншу картку.</p>
+  {% elif canceled %}
+    <div class="orbit fail"><div class="ring"></div><div class="core">↩</div></div>
+    <p class="status fail">Оплату скасовано</p>
+    <p class="lead">Ви повернулися зі сторінки Stripe без оплати. Можна спробувати ще раз.</p>
   {% else %}
     <div class="orbit wait"><div class="ring"></div><div class="core">⏳</div></div>
-    <p class="status wait">Очікуємо сигнал від LiqPay…</p>
+    <p class="status wait">Очікуємо сигнал від Stripe…</p>
     <p class="lead">Сторінка оновиться сама, щойно сервер отримає підтвердження.</p>
   {% endif %}
 
   <p>Замовлення <code>{{ order.order_id }}</code> · {{ '%.2f'|format(order.amount) }} ₴</p>
 
-  {% if order.status not in ('paid', 'failed') %}
+  {% if order.status not in ('paid', 'failed') and order.session_id %}
   <form method="post" action="{{ url_for('recheck', order_id=order.order_id) }}">
-    <button class="pay" type="submit">Перевірити статус у LiqPay</button>
+    <button class="pay" type="submit">Перевірити статус у Stripe</button>
   </form>
   {% endif %}
 
-  <p class="note">Успіх показується лише після того, як сервер отримав від LiqPay callback і перевірив його підпис.
+  <p class="note">Успіх показується лише після того, як сервер отримав від Stripe webhook і перевірив його підпис (Stripe-Signature).
     Саме повернення на цю сторінку нічого не означає — її адресу може відкрити будь-хто.</p>
   <p><a class="back" href="{{ url_for('index') }}">← Повернутися до збору</a></p>
 </main>
 <script src="{{ url_for('static', filename='space.js') }}"></script>
 {% if order.status not in ('paid', 'failed') %}
 <script>
-  // Опитуємо НАШ сервер (не LiqPay), чи прийшов підтверджений callback.
+  // Опитуємо НАШ сервер (не LiqPay), чи прийшов підтверджений webhook.
   const t = setInterval(async () => {
     const r = await fetch("{{ url_for('api_status', order_id=order.order_id) }}").then(r => r.json());
     if (r.status === "paid" || r.status === "failed") { clearInterval(t); location.reload(); }

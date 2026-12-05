@@ -14,7 +14,7 @@
 <main>
   <div class="eyebrow">Місія «Перемога» · збір на ЗСУ</div>
   <h1>Запусти донат на орбіту <span class="emoji">💙💛</span></h1>
-  <p class="lead">Кожна гривня — паливо для тих, хто тримає наше небо. <span class="badge">тестовий режим LiqPay</span></p>
+  <p class="lead">Кожна гривня — паливо для тих, хто тримає наше небо. <span class="badge">тестовий режим Stripe</span></p>
 
   <div class="goal">
     <div class="goal-row">
@@ -32,14 +32,14 @@
       <button type="button" data-sum="500">500 ₴</button>
     </div>
     <label for="sum">Сума, ₴</label>
-    <input id="sum" name="amount" type="number" min="1" max="100000" step="1" value="100" required>
+    <input id="sum" name="amount" type="number" min="{{ min_amount }}" max="100000" step="1" value="100" required>
     <label for="donor">Позивний донатора (необов'язково)</label>
     <input id="donor" name="donor" type="text" maxlength="60" placeholder="Анонімний космонавт">
-    <button class="pay" type="submit">🚀 Задонатити через LiqPay</button>
+    <button class="pay" type="submit">🚀 Задонатити через Stripe</button>
   </form>
 
-  <div class="secure">🔒 <span>Дані картки вводяться лише на захищеній сторінці LiqPay. Наш сервер зараховує донат тільки
-    після того, як отримає від LiqPay повідомлення з перевіреним підписом.</span></div>
+  <div class="secure">🔒 <span>Дані картки вводяться лише на захищеній сторінці Stripe Checkout. Наш сервер зараховує донат тільки
+    після того, як отримає від Stripe webhook-подію з перевіреним підписом.</span></div>
 
   <p class="note">Також можна підтримати напряму:
     <a href="https://savelife.in.ua/donate/" target="_blank" rel="noopener">«Повернись живим»</a> ·
